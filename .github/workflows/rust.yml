@@ -90,7 +90,7 @@ jobs:
       - name: Run tests (embedded)
         run: cargo test --all-targets --no-default-features --features embedded
 
-  build-release:
+  build-release-ubuntu:
     if: ${{ inputs.release_build }}
     runs-on: ubuntu-latest
     env:
@@ -252,7 +252,7 @@ jobs:
     if: ${{ inputs.release_build }}
     runs-on: ubuntu-latest
     needs:
-      - build-release
+      - build-release-ubuntu
       - build-release-macos
       - build-release-windows
     steps:

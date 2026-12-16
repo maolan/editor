@@ -214,6 +214,7 @@ pub(crate) async fn prepare_engine_document(
             input_channel: 0,
             muted: false,
             reversed: request.reversed,
+            groove: None,
             gain_db: 0.0,
             peaks_file: None,
             kind: Kind::Audio,
