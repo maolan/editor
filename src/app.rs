@@ -477,6 +477,18 @@ fn update_message(app: &mut EditApp, message: Message) -> Task<Message> {
             scroll_waveform(app, value);
             Task::none()
         }
+        Message::SelectAll => {
+            let Some(audio) = app.audio.as_ref() else {
+                return Task::none();
+            };
+            app.selection_anchor_samples = None;
+            app.selection_samples = Some((0, audio.frames()));
+            app.status = format!(
+                "Selected entire file ({:.3} s).",
+                selection_duration_seconds(app)
+            );
+            Task::none()
+        }
         Message::SelectMarkerRegion(ratio) => {
             let Some(audio) = app.audio.as_ref() else {
                 return Task::none();
@@ -1306,6 +1318,51 @@ mod tests {
 
         assert!(app.playing);
         assert_eq!(app.status, "Playing preview.");
+    }
+
+    #[test]
+    fn select_all_selects_entire_document() {
+        let mut app = app_with_markers(Vec::new(), 100);
+        app.selection_anchor_samples = Some(25);
+        app.selection_samples = Some((20, 60));
+
+        let _ = update(&mut app, Message::SelectAll);
+
+        assert_eq!(app.selection_anchor_samples, None);
+        assert_eq!(app.selection_samples, Some((0, 100)));
+        assert_eq!(app.status, "Selected entire file (0.002 s).");
+    }
+
+    #[test]
+    fn select_all_ignores_zoomed_waveform_view() {
+        let mut app = app_with_markers(Vec::new(), 100);
+        app.waveform_view = Some((0.25, 0.75));
+
+        let _ = update(&mut app, Message::SelectAll);
+
+        assert_eq!(app.selection_samples, Some((0, 100)));
+        assert_eq!(app.waveform_view, Some((0.25, 0.75)));
+    }
+
+    #[test]
+    fn select_all_handles_empty_document() {
+        let mut app = app_with_markers(Vec::new(), 0);
+        app.selection_anchor_samples = Some(25);
+
+        let _ = update(&mut app, Message::SelectAll);
+
+        assert_eq!(app.selection_anchor_samples, None);
+        assert_eq!(app.selection_samples, Some((0, 0)));
+        assert_eq!(app.status, "Selected entire file (0.000 s).");
+    }
+
+    #[test]
+    fn select_all_without_document_does_nothing() {
+        let mut app = EditApp::default();
+
+        let _ = update(&mut app, Message::SelectAll);
+
+        assert_eq!(app.selection_samples, None);
     }
 
     #[test]
