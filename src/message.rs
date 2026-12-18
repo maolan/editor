@@ -61,6 +61,7 @@ pub enum Message {
         viewport_width: f32,
     },
     WaveformScroll(f32),
+    SelectAll,
     SelectMarkerRegion(f32),
     StandalonePlaybackStarted(Result<(), String>),
     StandalonePlaybackStopped(Result<(), String>),
@@ -170,5 +171,21 @@ impl AudioBuffer {
             channels,
             sample_rate,
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn select_all_does_not_edit_document() {
+        assert!(!message_edits_document(&Message::SelectAll));
+    }
+
+    #[test]
+    fn selection_editing_messages_edit_document() {
+        assert!(message_edits_document(&Message::CutSelection));
+        assert!(message_edits_document(&Message::TrimSelection));
     }
 }

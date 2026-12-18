@@ -149,7 +149,7 @@ jobs:
           mkdir -p "$RUNNER_TEMP/maolan-editor-pkg/${ASSET_BASENAME}"
           cp target/release/maolan-editor "$RUNNER_TEMP/maolan-editor-pkg/${ASSET_BASENAME}/maolan-editor"
           cp assets/images/maolan-editor-icon.svg "$RUNNER_TEMP/maolan-editor-pkg/${ASSET_BASENAME}/maolan-editor.svg"
-          cp assets/desktop/maolan-editor-linux.desktop "$RUNNER_TEMP/maolan-editor-pkg/${ASSET_BASENAME}/maolan-editor.desktop"
+          cp assets/desktop/maolan-editor.desktop "$RUNNER_TEMP/maolan-editor-pkg/${ASSET_BASENAME}/maolan-editor.desktop"
           tar -C "$RUNNER_TEMP/maolan-editor-pkg" -czf "dist/${ASSET_BASENAME}.tar.gz" "${ASSET_BASENAME}"
           mv target/debian/*.deb dist/
           mv target/generate-rpm/*.rpm dist/
