@@ -84,7 +84,7 @@ fn view_with_chrome_options(
                 .iter()
                 .map(|(sample, name)| (*sample, name.clone()))
                 .collect::<Vec<_>>();
-            SampleWaveform::new(audio.channel_samples.iter().map(Vec::as_slice), audio.peak)
+            SampleWaveform::new(audio.channel_samples.iter().map(Vec::as_slice), 1.0)
                 .visible_range(app.waveform_view.unwrap_or((0.0, 1.0)))
                 .playhead_ratio(playhead_ratio(app))
                 .selection_ratio(selection_ratio(app))

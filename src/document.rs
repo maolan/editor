@@ -120,25 +120,41 @@ impl AudioDocument {
         self.peak = peak(&preview);
     }
 
-    pub(crate) fn region_action(&self, kind: AudioEditKind) -> AudioEditAction {
+    pub(crate) fn region_action(
+        &self,
+        kind: AudioEditKind,
+        selection: Option<(usize, usize)>,
+    ) -> AudioEditAction {
+        let frames = self.frames();
+        let (start, end) = selection
+            .filter(|(start, end)| start < end && *end <= frames)
+            .unwrap_or((0, frames));
         match kind {
             AudioEditKind::FadeIn => {
-                let length = default_fade_samples(self.frames());
+                let length = if selection.is_some() {
+                    end - start
+                } else {
+                    default_fade_samples(frames)
+                };
                 AudioEditAction::FadeIn {
-                    start_sample: 0,
+                    start_sample: start,
                     length_samples: length,
                 }
             }
             AudioEditKind::FadeOut => {
-                let length = default_fade_samples(self.frames());
+                let length = if selection.is_some() {
+                    end - start
+                } else {
+                    default_fade_samples(frames)
+                };
                 AudioEditAction::FadeOut {
-                    start_sample: self.frames().saturating_sub(length),
+                    start_sample: end.saturating_sub(length),
                     length_samples: length,
                 }
             }
             AudioEditKind::GainDb { delta_db } => AudioEditAction::GainDb {
-                start_sample: 0,
-                length_samples: self.frames(),
+                start_sample: start,
+                length_samples: end - start,
                 delta_db,
             },
         }
