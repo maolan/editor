@@ -83,14 +83,18 @@ pub fn audio_edit_action_for_message(app: &EditApp, message: &Message) -> Option
     let audio = app.audio.as_ref()?;
     match message {
         Message::EditAction(action) => Some(*action),
-        Message::FadeIn => Some(audio.region_action(AudioEditKind::FadeIn)),
-        Message::FadeOut => Some(audio.region_action(AudioEditKind::FadeOut)),
-        Message::IncreaseVolume => {
-            Some(audio.region_action(AudioEditKind::GainDb { delta_db: 1.0 }))
+        Message::FadeIn => Some(audio.region_action(AudioEditKind::FadeIn, app.selection_samples)),
+        Message::FadeOut => {
+            Some(audio.region_action(AudioEditKind::FadeOut, app.selection_samples))
         }
-        Message::DecreaseVolume => {
-            Some(audio.region_action(AudioEditKind::GainDb { delta_db: -1.0 }))
-        }
+        Message::IncreaseVolume => Some(audio.region_action(
+            AudioEditKind::GainDb { delta_db: 1.0 },
+            app.selection_samples,
+        )),
+        Message::DecreaseVolume => Some(audio.region_action(
+            AudioEditKind::GainDb { delta_db: -1.0 },
+            app.selection_samples,
+        )),
         Message::Reverse => Some(AudioEditAction::Reverse),
         Message::DeleteSelection => app.selection_samples.and_then(|(start, end)| {
             (start < end).then_some(AudioEditAction::Delete {
@@ -411,7 +415,10 @@ pub(crate) fn prepare_document_track(app: &mut EditApp) -> Task<Message> {
     let channels = audio.channels;
     let sample_rate = audio.sample_rate;
     let clip_len = audio.frames();
-    let render_preview = audio.edits.needs_rendered_preview_file();
+    let render_preview = audio
+        .edit_actions
+        .iter()
+        .any(|action| action.needs_rendered_preview_file());
     let clip_offset = if render_preview {
         0
     } else {

@@ -52,14 +52,12 @@ pub struct AudioEdits {
     pub reversed: bool,
 }
 
-impl AudioEdits {
+impl AudioEditAction {
     #[cfg(feature = "standalone")]
     pub(crate) fn needs_rendered_preview_file(self) -> bool {
-        self.fade_in_samples != 0 || self.fade_out_samples != 0 || self.gain_db != 0.0
+        !matches!(self, Self::Reverse)
     }
-}
 
-impl AudioEditAction {
     pub(crate) fn is_empty_for_frames(self, frames: usize) -> bool {
         match self {
             Self::FadeIn {
@@ -396,6 +394,28 @@ pub(crate) fn apply_edit_to_samples(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[cfg(feature = "standalone")]
+    #[test]
+    fn selection_edits_require_rendered_playback_preview() {
+        assert!(
+            AudioEditAction::Normalize {
+                start_sample: 0,
+                length_samples: 4,
+                peak: 0.5,
+            }
+            .needs_rendered_preview_file()
+        );
+        assert!(
+            AudioEditAction::GainDb {
+                start_sample: 2,
+                length_samples: 4,
+                delta_db: 1.0,
+            }
+            .needs_rendered_preview_file()
+        );
+        assert!(!AudioEditAction::Reverse.needs_rendered_preview_file());
+    }
 
     #[test]
     fn apply_edit_to_samples_fades_in_region() {

@@ -1334,6 +1334,72 @@ mod tests {
     }
 
     #[test]
+    fn select_all_volume_edit_updates_entire_preview() {
+        let mut app = app_with_markers(Vec::new(), 100);
+        app.audio.as_mut().unwrap().samples = vec![0.5; 100];
+        app.audio.as_mut().unwrap().rebuild_preview();
+
+        let _ = update(&mut app, Message::SelectAll);
+        let _ = update(&mut app, Message::IncreaseVolume);
+
+        let gain = 10.0f32.powf(1.0 / 20.0);
+        assert!(
+            app.audio
+                .as_ref()
+                .unwrap()
+                .preview_samples
+                .iter()
+                .all(|sample| (*sample - 0.5 * gain).abs() < 1.0e-5)
+        );
+    }
+
+    #[test]
+    fn volume_edit_only_updates_selected_preview_samples() {
+        let mut app = app_with_markers(Vec::new(), 100);
+        app.audio.as_mut().unwrap().samples = vec![0.5; 100];
+        app.audio.as_mut().unwrap().rebuild_preview();
+        app.selection_samples = Some((20, 60));
+
+        let _ = update(&mut app, Message::DecreaseVolume);
+
+        let gain = 10.0f32.powf(-1.0 / 20.0);
+        for (frame, sample) in app
+            .audio
+            .as_ref()
+            .unwrap()
+            .preview_samples
+            .iter()
+            .enumerate()
+        {
+            let expected = if (20..60).contains(&frame) {
+                0.5 * gain
+            } else {
+                0.5
+            };
+            assert!((*sample - expected).abs() < 1.0e-5, "frame {frame}");
+        }
+    }
+
+    #[test]
+    fn select_all_normalize_updates_entire_preview() {
+        let mut app = app_with_markers(Vec::new(), 100);
+        app.audio.as_mut().unwrap().samples = vec![0.25; 100];
+        app.audio.as_mut().unwrap().rebuild_preview();
+
+        let _ = update(&mut app, Message::SelectAll);
+        let _ = update(&mut app, Message::NormalizeSelection);
+
+        assert!(
+            app.audio
+                .as_ref()
+                .unwrap()
+                .preview_samples
+                .iter()
+                .all(|sample| (*sample - 1.0).abs() < 1.0e-5)
+        );
+    }
+
+    #[test]
     fn select_all_ignores_zoomed_waveform_view() {
         let mut app = app_with_markers(Vec::new(), 100);
         app.waveform_view = Some((0.25, 0.75));
