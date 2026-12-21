@@ -71,7 +71,7 @@ impl AudioDeviceOption {
         out
     }
 
-    #[cfg(all(feature = "standalone", target_os = "linux"))]
+    #[cfg(all(feature = "standalone", any(target_os = "linux", target_os = "macos")))]
     pub(crate) fn with_supported_direction_caps(
         id: impl Into<String>,
         label: impl Into<String>,
@@ -104,6 +104,20 @@ impl From<maolan_engine::audio_devices::AudioDeviceDescriptor> for AudioDeviceOp
             device.label,
             device.supported_bits,
             device.supported_sample_rates,
+            device.supports_input,
+            device.supports_output,
+        )
+    }
+}
+
+#[cfg(all(feature = "standalone", target_os = "macos"))]
+impl From<maolan_engine::audio_devices::AudioDeviceDescriptor> for AudioDeviceOption {
+    fn from(device: maolan_engine::audio_devices::AudioDeviceDescriptor) -> Self {
+        Self::with_supported_direction_caps(
+            device.id,
+            device.label,
+            fallback_bits(),
+            device.sample_rates,
             device.supports_input,
             device.supports_output,
         )
@@ -212,11 +226,10 @@ pub enum AudioEngineOption {
     #[cfg(target_os = "linux")]
     #[default]
     Alsa,
+    #[cfg(target_os = "macos")]
+    #[default]
+    CoreAudio,
     #[cfg(unix)]
-    #[cfg_attr(
-        not(any(target_os = "linux", target_os = "freebsd", target_os = "openbsd")),
-        default
-    )]
     Jack,
     #[cfg(target_os = "freebsd")]
     #[default]
@@ -233,6 +246,8 @@ impl AudioEngineOption {
     pub(crate) const ALL: &'static [Self] = &[
         #[cfg(target_os = "linux")]
         Self::Alsa,
+        #[cfg(target_os = "macos")]
+        Self::CoreAudio,
         #[cfg(target_os = "freebsd")]
         Self::Oss,
         #[cfg(target_os = "openbsd")]
@@ -260,6 +275,8 @@ impl fmt::Display for AudioEngineOption {
         match self {
             #[cfg(target_os = "linux")]
             Self::Alsa => write!(f, "ALSA"),
+            #[cfg(target_os = "macos")]
+            Self::CoreAudio => write!(f, "CoreAudio"),
             #[cfg(unix)]
             Self::Jack => write!(f, "JACK"),
             #[cfg(target_os = "freebsd")]
@@ -367,20 +384,18 @@ fn platform_audio_devices() -> Vec<AudioDeviceOption> {
             .map(AudioDeviceOption::from)
             .collect()
     }
+    #[cfg(target_os = "macos")]
+    {
+        maolan_engine::audio_devices::discover_coreaudio_audio_devices()
+            .into_iter()
+            .map(AudioDeviceOption::from)
+            .collect()
+    }
     #[cfg(target_os = "openbsd")]
     {
         vec![simple_audio_device("default")]
     }
     #[cfg(target_os = "windows")]
-    {
-        vec![simple_audio_device("default")]
-    }
-    #[cfg(not(any(
-        target_os = "linux",
-        target_os = "freebsd",
-        target_os = "openbsd",
-        target_os = "windows"
-    )))]
     {
         vec![simple_audio_device("default")]
     }
@@ -453,20 +468,7 @@ pub(crate) fn default_audio_device(engine: AudioEngineOption) -> &'static str {
     {
         "/dev/dsp"
     }
-    #[cfg(target_os = "openbsd")]
-    {
-        "default"
-    }
-    #[cfg(target_os = "windows")]
-    {
-        "default"
-    }
-    #[cfg(not(any(
-        target_os = "linux",
-        target_os = "freebsd",
-        target_os = "openbsd",
-        target_os = "windows"
-    )))]
+    #[cfg(any(target_os = "macos", target_os = "openbsd", target_os = "windows"))]
     {
         "default"
     }
@@ -535,6 +537,35 @@ fn oss_period_frame_options(device: &AudioDeviceOption, bits: usize) -> Option<V
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn macos_defaults_to_coreaudio_and_keeps_jack_available() {
+        assert_eq!(AudioEngineOption::default(), AudioEngineOption::CoreAudio);
+        assert_eq!(
+            AudioEngineOption::ALL,
+            &[AudioEngineOption::CoreAudio, AudioEngineOption::Jack]
+        );
+    }
+
+    #[cfg(all(feature = "standalone", target_os = "macos"))]
+    #[test]
+    fn coreaudio_device_descriptor_preserves_capabilities() {
+        let device = AudioDeviceOption::from(maolan_engine::audio_devices::AudioDeviceDescriptor {
+            id: String::from("BuiltInSpeakerDevice"),
+            label: String::from("MacBook Pro Speakers"),
+            supports_input: false,
+            supports_output: true,
+            sample_rates: vec![48_000, 44_100, 48_000],
+            min_period_frames: Some(32),
+            max_period_frames: Some(4096),
+        });
+
+        assert_eq!(device.id, "BuiltInSpeakerDevice");
+        assert_eq!(device.supported_sample_rates, vec![44_100, 48_000]);
+        assert!(!device.supports_input);
+        assert!(device.supports_output);
+    }
 
     #[test]
     fn audio_device_option_equality_compares_id_only() {

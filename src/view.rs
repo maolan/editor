@@ -504,20 +504,8 @@ pub(crate) fn audio_setup_state(
     app: &EditApp,
 ) -> AudioSetupState<AudioEngineOption, AudioDeviceOption> {
     let is_jack = app.setup.audio_engine.is_jack();
-    let show_input_device = !is_jack
-        && cfg!(any(
-            target_os = "freebsd",
-            target_os = "linux",
-            target_os = "openbsd",
-            target_os = "windows"
-        ));
-    let show_bit_depth = !is_jack
-        && cfg!(any(
-            target_os = "freebsd",
-            target_os = "linux",
-            target_os = "openbsd",
-            target_os = "windows"
-        ));
+    let show_input_device = !is_jack;
+    let show_bit_depth = !is_jack;
     let output_devices: Vec<AudioDeviceOption> = app
         .setup
         .output_devices
@@ -573,12 +561,6 @@ pub(crate) fn audio_setup_state(
     };
     let n_periods: Vec<usize> = (1..=16).collect();
     let plugins_loaded = app.plugins_loaded();
-    const HAS_SEPARATE_AUDIO_INPUT_DEVICE: bool = cfg!(any(
-        target_os = "freebsd",
-        target_os = "linux",
-        target_os = "openbsd",
-        target_os = "windows"
-    ));
     const REQUIRE_SAMPLE_RATES_FOR_HW_READY: bool = cfg!(any(
         target_os = "linux",
         target_os = "freebsd",
@@ -586,7 +568,7 @@ pub(crate) fn audio_setup_state(
     ));
     let hw_ready = is_jack
         || (selected_output_device.is_some()
-            && (!HAS_SEPARATE_AUDIO_INPUT_DEVICE || selected_input_device.is_some())
+            && selected_input_device.is_some()
             && (!REQUIRE_SAMPLE_RATES_FOR_HW_READY || !sample_rates.is_empty()));
 
     AudioSetupState {
@@ -655,6 +637,8 @@ fn backend_matches_device(engine: AudioEngineOption, _device_id: &str) -> bool {
         AudioEngineOption::Sndio => !_device_id.is_empty(),
         #[cfg(target_os = "linux")]
         AudioEngineOption::Alsa => _device_id.starts_with("hw:"),
+        #[cfg(target_os = "macos")]
+        AudioEngineOption::CoreAudio => !_device_id.is_empty(),
         #[cfg(target_os = "windows")]
         AudioEngineOption::Wasapi => _device_id.starts_with("wasapi:"),
     }
@@ -807,5 +791,40 @@ mod tests {
             state.selected_input_device,
             Some(app.setup.input_devices[0].clone())
         );
+    }
+}
+
+#[cfg(all(test, feature = "standalone", target_os = "macos"))]
+mod coreaudio_tests {
+    use super::*;
+
+    #[test]
+    fn audio_setup_state_selects_coreaudio_devices() {
+        let mut app = EditApp::default();
+        app.setup.audio_engine = AudioEngineOption::CoreAudio;
+        app.setup.output_devices = vec![AudioDeviceOption::with_supported_caps(
+            "BuiltInSpeakerDevice",
+            "MacBook Pro Speakers",
+            vec![32],
+            vec![48_000],
+        )];
+        app.setup.output_device = app.setup.output_devices.first().cloned();
+        app.setup.input_devices = vec![AudioDeviceOption::with_supported_caps(
+            "BuiltInMicrophoneDevice",
+            "MacBook Pro Microphone",
+            vec![32],
+            vec![48_000],
+        )];
+        app.setup.input_device = app.setup.input_devices.first().cloned();
+
+        let state = audio_setup_state(&app);
+
+        assert_eq!(state.selected_backend, AudioEngineOption::CoreAudio);
+        assert_eq!(state.output_devices, app.setup.output_devices);
+        assert_eq!(state.input_devices, app.setup.input_devices);
+        assert_eq!(state.selected_output_device, app.setup.output_device);
+        assert_eq!(state.selected_input_device, app.setup.input_device);
+        assert!(state.show_input_device);
+        assert!(state.show_output_device);
     }
 }
