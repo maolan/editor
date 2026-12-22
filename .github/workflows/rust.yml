@@ -354,20 +354,29 @@ jobs:
             install -m 644 assets/images/maolan-editor-icon.svg "$package_root/usr/local/share/icons/hicolor/scalable/apps/maolan-editor-icon.svg"
             install -m 644 README.md LICENSE "$package_root/usr/local/share/doc/maolan-editor/"
             cat > .release-package/manifest <<EOF
-            name: maolan-editor
+            name: "maolan-editor"
             version: "${version}"
-            origin: audio/maolan-editor
-            comment: Simple audio editor for Maolan audio files
-            desc: Maolan Edit is a standalone waveform editor built on Maolan's shared Rust audio stack.
-            maintainer: Maolan Team <studio@maolan.rs>
-            www: https://maolan.rs
-            prefix: /usr/local
-            deps:
-              jackit:
-                origin: audio/jack
+            origin: "audio/maolan-editor"
+            comment: "Simple audio editor for Maolan audio files"
+            desc: "Maolan Edit is a standalone waveform editor built on Maolan's shared Rust audio stack."
+            maintainer: "Maolan Team <studio@maolan.rs>"
+            www: "https://maolan.rs"
+            prefix: "/usr/local"
+            deps: {
+              jackit: {
+                origin: "audio/jack"
                 version: "$(pkg query '%v' jackit)"
+              }
+            }
             EOF
-            pkg create -o dist -M .release-package/manifest -r "$package_root"
+            cat > .release-package/plist <<'EOF'
+            bin/maolan-editor
+            share/applications/maolan-editor.desktop
+            share/icons/hicolor/scalable/apps/maolan-editor-icon.svg
+            share/doc/maolan-editor/README.md
+            share/doc/maolan-editor/LICENSE
+            EOF
+            pkg create -o dist -M .release-package/manifest -p .release-package/plist -r "$package_root"
 
       - name: Upload FreeBSD artifact
         uses: actions/upload-artifact@v7
@@ -431,7 +440,9 @@ jobs:
             share/doc/maolan-editor/README.md
             share/doc/maolan-editor/LICENSE
             EOF
-            jack_package=$(pkg_info -q jack | head -n 1)
+            jack_package=$(pkg_info -e 'jack-*' | head -n 1)
+            jack_package=${jack_package#inst:}
+            jack_library=$(pkg_info -L jack | sed -n 's|.*/libjack\.so\.||p' | head -n 1)
             pkg_create \
               -A amd64 \
               -B "$package_root" \
@@ -443,7 +454,7 @@ jobs:
               -d .release-package/DESCR \
               -f .release-package/PLIST \
               -P "audio/jack:jack-*:${jack_package}" \
-              -W jack.2.0 \
+              -W "jack.${jack_library}" \
               -p /usr/local \
               "dist/maolan-editor-${version}.tgz"
 
