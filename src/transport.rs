@@ -96,13 +96,15 @@ pub fn audio_edit_action_for_message(app: &EditApp, message: &Message) -> Option
             app.selection_samples,
         )),
         Message::Reverse => Some(AudioEditAction::Reverse),
-        Message::DeleteSelection => app.selection_samples.and_then(|(start, end)| {
+        Message::DeleteSelection => {
+            let (start, end) = audio.region_or_file(app.selection_samples);
             (start < end).then_some(AudioEditAction::Delete {
                 start_sample: start,
                 length_samples: end - start,
             })
-        }),
-        Message::NormalizeSelection => app.selection_samples.and_then(|(start, end)| {
+        }
+        Message::NormalizeSelection => {
+            let (start, end) = audio.region_or_file(app.selection_samples);
             let channels = audio.channels.max(1);
             let peak = audio.preview_samples[start * channels..end * channels]
                 .iter()
@@ -112,7 +114,7 @@ pub fn audio_edit_action_for_message(app: &EditApp, message: &Message) -> Option
                 length_samples: end - start,
                 peak,
             })
-        }),
+        }
         _ => None,
     }
 }

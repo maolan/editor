@@ -587,17 +587,18 @@ fn update_message(app: &mut EditApp, message: Message) -> Task<Message> {
         }
         Message::DeleteSelection => delete_selection(app),
         Message::CopySelection => {
-            if let (Some(audio), Some((start, end))) = (app.audio.as_ref(), app.selection_samples) {
+            if let Some(audio) = app.audio.as_ref() {
+                let (start, end) = audio.region_or_file(app.selection_samples);
                 let channels = audio.channels.max(1);
-                if start < end && end <= audio.frames() {
+                if start < end {
                     app.clipboard_samples =
                         Some(audio.preview_samples[start * channels..end * channels].to_vec());
                     app.status = format!("Copied {} frames.", end - start);
                 } else {
-                    app.status = String::from("Select audio to copy.");
+                    app.status = String::from("Selection is empty.");
                 }
             } else {
-                app.status = String::from("Select audio to copy.");
+                app.status = String::from("No audio file is open.");
             }
             Task::none()
         }
@@ -1171,15 +1172,12 @@ fn paste_selection(app: &mut EditApp) -> Task<Message> {
 }
 
 fn trim_selection(app: &mut EditApp) -> Task<Message> {
-    let Some((start, end)) = app.selection_samples else {
-        app.status = String::from("Select audio to trim.");
-        return Task::none();
-    };
     let Some(audio) = app.audio.as_mut() else {
         app.status = String::from("No audio file is open.");
         return Task::none();
     };
-    if start >= end || end > audio.frames() {
+    let (start, end) = audio.region_or_file(app.selection_samples);
+    if start >= end {
         app.status = String::from("Selection is empty.");
         return Task::none();
     }
@@ -1354,6 +1352,25 @@ mod tests {
     }
 
     #[test]
+    fn volume_edit_without_selection_updates_entire_preview() {
+        let mut app = app_with_markers(Vec::new(), 100);
+        app.audio.as_mut().unwrap().samples = vec![0.5; 100];
+        app.audio.as_mut().unwrap().rebuild_preview();
+
+        let _ = update(&mut app, Message::IncreaseVolume);
+
+        let gain = 10.0f32.powf(1.0 / 20.0);
+        assert!(
+            app.audio
+                .as_ref()
+                .unwrap()
+                .preview_samples
+                .iter()
+                .all(|sample| (*sample - 0.5 * gain).abs() < 1.0e-5)
+        );
+    }
+
+    #[test]
     fn volume_edit_only_updates_selected_preview_samples() {
         let mut app = app_with_markers(Vec::new(), 100);
         app.audio.as_mut().unwrap().samples = vec![0.5; 100];
@@ -1397,6 +1414,44 @@ mod tests {
                 .iter()
                 .all(|sample| (*sample - 1.0).abs() < 1.0e-5)
         );
+    }
+
+    #[test]
+    fn normalize_without_selection_updates_entire_preview() {
+        let mut app = app_with_markers(Vec::new(), 100);
+        app.audio.as_mut().unwrap().samples = vec![0.25; 100];
+        app.audio.as_mut().unwrap().rebuild_preview();
+
+        let _ = update(&mut app, Message::NormalizeSelection);
+
+        assert!(
+            app.audio
+                .as_ref()
+                .unwrap()
+                .preview_samples
+                .iter()
+                .all(|sample| (*sample - 1.0).abs() < 1.0e-5)
+        );
+    }
+
+    #[test]
+    fn fades_without_selection_cover_entire_file() {
+        let mut fade_in = app_with_markers(Vec::new(), 100);
+        fade_in.audio.as_mut().unwrap().samples = vec![0.5; 100];
+        fade_in.audio.as_mut().unwrap().rebuild_preview();
+        let _ = update(&mut fade_in, Message::FadeIn);
+        let preview = &fade_in.audio.as_ref().unwrap().preview_samples;
+        assert_eq!(preview[0], 0.0);
+        assert!(preview[99] < 0.5);
+        assert!((preview[99] - 0.5 * 99.0 / 100.0).abs() < 1.0e-5);
+
+        let mut fade_out = app_with_markers(Vec::new(), 100);
+        fade_out.audio.as_mut().unwrap().samples = vec![0.5; 100];
+        fade_out.audio.as_mut().unwrap().rebuild_preview();
+        let _ = update(&mut fade_out, Message::FadeOut);
+        let preview = &fade_out.audio.as_ref().unwrap().preview_samples;
+        assert!((preview[0] - 0.5 * 99.0 / 100.0).abs() < 1.0e-5);
+        assert_eq!(preview[99], 0.0);
     }
 
     #[test]
@@ -1556,17 +1611,58 @@ mod tests {
     }
 
     #[test]
-    fn delete_selection_ignored_when_nothing_selected() {
+    fn copy_without_selection_copies_entire_file() {
+        let mut app = app_with_markers(Vec::new(), 5);
+        let audio = app.audio.as_mut().unwrap();
+        audio.samples = vec![0.0, 1.0, 2.0, 3.0, 4.0];
+        audio.rebuild_preview();
+
+        let _ = update(&mut app, Message::CopySelection);
+
+        assert_eq!(app.clipboard_samples, Some(vec![0.0, 1.0, 2.0, 3.0, 4.0]));
+        assert_eq!(app.audio.as_ref().unwrap().frames(), 5);
+    }
+
+    #[test]
+    fn cut_without_selection_copies_and_deletes_entire_file() {
+        let mut app = app_with_markers(Vec::new(), 5);
+        let audio = app.audio.as_mut().unwrap();
+        audio.samples = vec![0.0, 1.0, 2.0, 3.0, 4.0];
+        audio.rebuild_preview();
+
+        let _ = update(&mut app, Message::CutSelection);
+
+        assert_eq!(app.clipboard_samples, Some(vec![0.0, 1.0, 2.0, 3.0, 4.0]));
+        assert_eq!(app.audio.as_ref().unwrap().frames(), 0);
+        assert!(app.history.is_dirty());
+    }
+
+    #[test]
+    fn trim_without_selection_keeps_entire_file() {
+        let mut app = app_with_markers(Vec::new(), 5);
+        let audio = app.audio.as_mut().unwrap();
+        audio.samples = vec![0.0, 1.0, 2.0, 3.0, 4.0];
+        audio.rebuild_preview();
+
+        let _ = update(&mut app, Message::TrimSelection);
+
+        assert_eq!(app.audio.as_ref().unwrap().frames(), 5);
+        assert_eq!(app.selection_samples, Some((0, 5)));
+    }
+
+    #[test]
+    fn delete_without_selection_deletes_entire_file() {
         let mut app = app_with_markers(vec![(1, "A".to_string())], 5);
         let audio = app.audio.as_mut().unwrap();
         audio.samples = vec![0.0, 1.0, 2.0, 3.0, 4.0];
         audio.rebuild_preview();
-        let original = audio.samples.clone();
+
         let _ = update(&mut app, Message::DeleteSelection);
+
         let audio = app.audio.as_ref().unwrap();
-        assert_eq!(audio.samples, original);
-        assert_eq!(audio.markers, vec![(1, "A".to_string())]);
-        assert!(!app.history.is_dirty());
+        assert!(audio.samples.is_empty());
+        assert!(audio.markers.is_empty());
+        assert!(app.history.is_dirty());
     }
 
     #[test]
