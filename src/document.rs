@@ -3,7 +3,7 @@ use std::path::PathBuf;
 #[cfg(feature = "standalone")]
 use crate::audio_codec::decode_audio_to_f32_interleaved_sync;
 use crate::edits::{
-    AudioEditAction, AudioEditKind, AudioEdits, apply_audio_edit_actions, default_fade_samples,
+    AudioEditAction, AudioEditKind, AudioEdits, apply_audio_edit_actions,
     summarize_audio_edit_actions,
 };
 use crate::history::DocumentSnapshot;
@@ -120,38 +120,28 @@ impl AudioDocument {
         self.peak = peak(&preview);
     }
 
+    pub(crate) fn region_or_file(&self, selection: Option<(usize, usize)>) -> (usize, usize) {
+        let frames = self.frames();
+        selection
+            .filter(|(start, end)| start < end && *end <= frames)
+            .unwrap_or((0, frames))
+    }
+
     pub(crate) fn region_action(
         &self,
         kind: AudioEditKind,
         selection: Option<(usize, usize)>,
     ) -> AudioEditAction {
-        let frames = self.frames();
-        let (start, end) = selection
-            .filter(|(start, end)| start < end && *end <= frames)
-            .unwrap_or((0, frames));
+        let (start, end) = self.region_or_file(selection);
         match kind {
-            AudioEditKind::FadeIn => {
-                let length = if selection.is_some() {
-                    end - start
-                } else {
-                    default_fade_samples(frames)
-                };
-                AudioEditAction::FadeIn {
-                    start_sample: start,
-                    length_samples: length,
-                }
-            }
-            AudioEditKind::FadeOut => {
-                let length = if selection.is_some() {
-                    end - start
-                } else {
-                    default_fade_samples(frames)
-                };
-                AudioEditAction::FadeOut {
-                    start_sample: end.saturating_sub(length),
-                    length_samples: length,
-                }
-            }
+            AudioEditKind::FadeIn => AudioEditAction::FadeIn {
+                start_sample: start,
+                length_samples: end - start,
+            },
+            AudioEditKind::FadeOut => AudioEditAction::FadeOut {
+                start_sample: start,
+                length_samples: end - start,
+            },
             AudioEditKind::GainDb { delta_db } => AudioEditAction::GainDb {
                 start_sample: start,
                 length_samples: end - start,

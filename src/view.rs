@@ -4,8 +4,8 @@ use maolan_widgets::iced::{
 };
 use maolan_widgets::iced_aw::menu::DrawPath;
 use maolan_widgets::iced_fonts::lucide::{
-    arrow_down, arrow_right, arrow_up, fast_forward, flag, play, redo, repeat, rewind, square,
-    trending_down, trending_up, undo, x,
+    activity, arrow_down, arrow_right, arrow_up, fast_forward, flag, play, redo, repeat, rewind,
+    square, trending_down, trending_up, undo, x,
 };
 use maolan_widgets::waveform::SampleWaveform;
 use maolan_widgets::{
@@ -250,11 +250,26 @@ pub fn menu(show_open: bool) -> Element<'static, Message> {
     .offset(15.0)
     .spacing(5.0);
 
+    let transport_items = maolan_widgets::iced_aw::menu::Menu::new(menu_items!(
+        (menu_item("Play", Message::Play)),
+        (menu_item("Stop", Message::Stop)),
+        (menu_item("Loop Selection or Entire File", Message::ToggleLoop)),
+        (menu_item("Rewind to Start", Message::RewindToStart)),
+        (menu_item("Go to End", Message::GoToEnd)),
+    ))
+    .width(180.0)
+    .offset(15.0)
+    .spacing(5.0);
+
     let tools_items = maolan_widgets::iced_aw::menu::Menu::new(menu_items!(
         (menu_item("Next Zero Crossing", Message::JumpToNextZeroCrossing)),
         (menu_item("Trim to Selection", Message::TrimSelection)),
         (menu_item("Normalize Selection", Message::NormalizeSelection)),
         (menu_item("Snap to Zero Crossing", Message::ToggleSnapToZeroCrossing)),
+        (menu_item("Fade In", Message::FadeIn)),
+        (menu_item("Fade Out", Message::FadeOut)),
+        (menu_item("Increase Volume", Message::IncreaseVolume)),
+        (menu_item("Decrease Volume", Message::DecreaseVolume)),
         (menu_item("Reverse", Message::Reverse)),
         (menu_item("Detect Markers", Message::DetectMarkersDialog)),
         (menu_item("Export Markers", Message::ExportMarkersDialog)),
@@ -266,6 +281,9 @@ pub fn menu(show_open: bool) -> Element<'static, Message> {
     menu_bar!(
         (menu_dropdown("File", Message::None), { file_items }),
         (menu_dropdown("Edit", Message::None), { edit_items }),
+        (menu_dropdown("Transport", Message::None), {
+            transport_items
+        }),
         (menu_dropdown("Tools", Message::None), { tools_items }),
     )
     .draw_path(DrawPath::Backdrop)
@@ -275,50 +293,7 @@ pub fn menu(show_open: bool) -> Element<'static, Message> {
 }
 
 pub fn standalone_menu() -> Element<'static, Message> {
-    let file_items = maolan_widgets::iced_aw::menu::Menu::new(menu_items!(
-        (menu_item("Open", Message::Open)),
-        (menu_item("Close", Message::Close)),
-        (menu_item("Save", Message::Save)),
-        (menu_item("Save As", Message::SaveAs)),
-    ))
-    .width(180.0)
-    .offset(15.0)
-    .spacing(5.0);
-
-    let edit_items = maolan_widgets::iced_aw::menu::Menu::new(menu_items!(
-        (menu_item("Undo", Message::Undo)),
-        (menu_item("Redo", Message::Redo)),
-        (menu_item("Cut", Message::CutSelection)),
-        (menu_item("Copy", Message::CopySelection)),
-        (menu_item("Paste", Message::PasteSelection)),
-        (menu_item("Preferences", Message::PreferencesDialog)),
-    ))
-    .width(180.0)
-    .offset(15.0)
-    .spacing(5.0);
-
-    let tools_items = maolan_widgets::iced_aw::menu::Menu::new(menu_items!(
-        (menu_item("Next Zero Crossing", Message::JumpToNextZeroCrossing)),
-        (menu_item("Trim to Selection", Message::TrimSelection)),
-        (menu_item("Normalize Selection", Message::NormalizeSelection)),
-        (menu_item("Snap to Zero Crossing", Message::ToggleSnapToZeroCrossing)),
-        (menu_item("Reverse", Message::Reverse)),
-        (menu_item("Detect Markers", Message::DetectMarkersDialog)),
-        (menu_item("Export Markers", Message::ExportMarkersDialog)),
-    ))
-    .width(180.0)
-    .offset(15.0)
-    .spacing(5.0);
-
-    menu_bar!(
-        (menu_dropdown("File", Message::None), { file_items }),
-        (menu_dropdown("Edit", Message::None), { edit_items }),
-        (menu_dropdown("Tools", Message::None), { tools_items }),
-    )
-    .draw_path(DrawPath::Backdrop)
-    .close_on_item_click_global(true)
-    .width(Length::Fill)
-    .into()
+    menu(true)
 }
 
 pub fn toolbar() -> Element<'static, Message> {
@@ -399,6 +374,11 @@ fn toolbar_with_playhead_options(
             arrow_down().size(16),
             "Decrease volume",
             Message::DecreaseVolume,
+        ))
+        .push(toolbar_button(
+            activity().size(16),
+            "Normalize selection",
+            Message::NormalizeSelection,
         ))
         .push(Space::new().width(Length::Fill));
     if show_close {

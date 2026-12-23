@@ -173,10 +173,6 @@ pub(crate) fn audio_edit_status(
     }
 }
 
-pub(crate) fn default_fade_samples(frames: usize) -> usize {
-    (frames / 20).clamp(240, 48_000).min(frames / 2)
-}
-
 fn reverse_samples(samples: &[f32], channels: usize) -> Vec<f32> {
     let channels = channels.max(1);
     let mut output = Vec::with_capacity(samples.len());
